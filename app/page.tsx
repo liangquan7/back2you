@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { createClient } from "@supabase/supabase-js";
+
 import { motion, AnimatePresence } from "framer-motion";
 import {
   MapPin,
@@ -14,39 +14,12 @@ import {
   Upload,
   Compass,
   Sparkles,
-  Trash2,
   Play,
   Image as ImageIcon,
   Loader2,
-  User,
-  BadgeCheck,
   Lock,
-  Clock,
   Search,
 } from "lucide-react";
-
-// 已预填你的 Supabase 云端配置
-const SUPABASE_URL =
-  process.env.NEXT_PUBLIC_SUPABASE_URL ||
-  "https://dyizklsfuxxvoyaxlchl.supabase.co";
-const SUPABASE_ANON_KEY =
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  "sb_publishable_KymmF28a4pePeF5IC4xcrw_imdzwcm8";
-
-const isSupabaseConfigured = SUPABASE_URL.startsWith("https://");
-const supabase = isSupabaseConfigured
-  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-  : null;
-
-interface ClaimReply {
-  id: string;
-  claimantName: string;
-  matricNo?: string;
-  description: string;
-  proofImageUrl: string;
-  createdAt: string;
-  isVerified: boolean;
-}
 
 interface LostItem {
   id: string;
@@ -57,7 +30,7 @@ interface LostItem {
   note: string;
   createdAt: number;
   status: "Active" | "Claimed";
-  claims: ClaimReply[];
+
   x: number;
   y: number;
 }
@@ -96,28 +69,12 @@ const getHexPosition = (index: number) => {
   };
 };
 
-const FALLBACK_ITEMS: LostItem[] = [
-  {
-    id: "demo-1",
-    title: "AirPods Pro (2nd Gen)",
-    itemPhotoUrl:
-      "https://images.unsplash.com/photo-1600294037681-c80b4cb5b434?auto=format&fit=crop&w=500&q=80",
-    envVideoUrl: "https://www.w3schools.com/html/mov_bbb.mp4",
-    locationTag: "FCSIT Block A - Lab 1",
-    note: "Found beside the monitor power plug.",
-    createdAt: 1761000000000,
-    status: "Active",
-    x: 0,
-    y: 0,
-    claims: [],
-  },
-];
-
 export default function MobileBack2YouCloud() {
-  const [items, setItems] = useState<LostItem[]>(FALLBACK_ITEMS);
+  const [items, setItems] = useState<LostItem[]>([]);
+  const [online, setOnline] = useState(false);
   const [selectedItem, setSelectedItem] = useState<LostItem | null>(null);
   const [activeMediaTab, setActiveMediaTab] = useState<"video" | "photo">(
-    "video"
+    "video",
   );
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -156,16 +113,13 @@ export default function MobileBack2YouCloud() {
 
   // 从云端加载数据
   const fetchCloudItems = async () => {
-    if (!supabase) return;
-    const { data, error } = await supabase
-      .from("lost_items")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (!error && data) {
+    try {
+      const res = await fetch("/api/items", { cache: "no-store" });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
       const mapped: LostItem[] = data.map((row: any, index: number) => {
         const pos = getHexPosition(index);
-        const rowClaims: ClaimReply[] = row.claims || [];
+
         return {
           id: row.id,
           title: row.title,
@@ -174,14 +128,16 @@ export default function MobileBack2YouCloud() {
           locationTag: row.location_tag,
           note: row.note || "",
           createdAt: Number(row.created_at),
-          // 只要有认领记录，状态即为 Claimed
-          status: rowClaims.length > 0 ? "Claimed" : row.status,
-          claims: rowClaims,
+          status: row.status,
+
           x: pos.x,
           y: pos.y,
         };
       });
-      setItems(mapped.length > 0 ? mapped : FALLBACK_ITEMS);
+      setItems(mapped);
+      setOnline(true);
+    } catch {
+      setOnline(false);
     }
   };
 
@@ -275,7 +231,7 @@ export default function MobileBack2YouCloud() {
 
       const nextPan = clampPan(
         panRef.current.x + velocityRef.current.vx,
-        panRef.current.y + velocityRef.current.vy
+        panRef.current.y + velocityRef.current.vy,
       );
       panRef.current = nextPan;
       setPan(nextPan);
@@ -353,26 +309,6 @@ export default function MobileBack2YouCloud() {
     rafRef.current = requestAnimationFrame(tick);
   };
 
-  // 上传文件到 Supabase Storage
-  const uploadFileToCloud = async (
-    file: File,
-    folder: string
-  ): Promise<string> => {
-    if (!supabase) return URL.createObjectURL(file);
-    const ext = file.name.split(".").pop() || "bin";
-    const filePath = `${folder}/${Date.now()}-${Math.random()
-      .toString(36)
-      .slice(2)}.${ext}`;
-
-    const { error } = await supabase.storage
-      .from("media")
-      .upload(filePath, file);
-    if (error) throw error;
-
-    const { data } = supabase.storage.from("media").getPublicUrl(filePath);
-    return data.publicUrl;
-  };
-
   // 发布新拾获物品
   const handlePublishItem = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -380,30 +316,18 @@ export default function MobileBack2YouCloud() {
 
     setIsUploading(true);
     try {
-      const photoUrl = photoFile
-        ? await uploadFileToCloud(photoFile, "photos")
-        : "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=500&q=80";
-
-      const videoUrl = videoFile
-        ? await uploadFileToCloud(videoFile, "videos")
-        : "https://www.w3schools.com/html/mov_bbb.mp4";
-
-      if (supabase) {
-        const { error } = await supabase.from("lost_items").insert([
-          {
-            title: newTitle,
-            item_photo_url: photoUrl,
-            env_video_url: videoUrl,
-            location_tag: newLocation,
-            note: newNote || "Found at FCSIT campus.",
-            created_at: Date.now(),
-            status: "Active",
-            claims: [],
-          },
-        ]);
-        if (error) throw error;
-        await fetchCloudItems();
-      }
+      const body = new FormData();
+      body.set("title", newTitle.trim());
+      body.set("location", newLocation.trim());
+      body.set("note", newNote.trim());
+      if (photoFile) body.set("photo", photoFile);
+      if (videoFile) body.set("video", videoFile);
+      const res = await fetch("/api/items", { method: "POST", body });
+      if (!res.ok)
+        throw new Error(
+          res.status === 413 ? "Media exceeds 4 MB." : await res.text(),
+        );
+      await fetchCloudItems();
 
       setNewTitle("");
       setNewLocation("");
@@ -421,56 +345,34 @@ export default function MobileBack2YouCloud() {
   };
 
   // ============================================================================
-  // 核心优化：只允许 1 人认领，认领后立即锁定并展示完整认领人姓名与 Matric 号码
-  // ============================================================================
   const handleAddClaim = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedItem || !claimName || !claimMatric || !claimDesc) return;
-
-    // 防止重复认领保护
-    if (selectedItem.claims.length > 0 || selectedItem.status === "Claimed") {
-      showToast("This item has already been claimed!");
+    if (!selectedItem || isUploading || selectedItem.status === "Claimed")
       return;
-    }
-
     setIsUploading(true);
     try {
-      const proofUrl = proofFile
-        ? await uploadFileToCloud(proofFile, "proofs")
-        : "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=300&q=80";
-
-      const nowStr = new Date().toLocaleString("en-MY", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-
-      const singleClaim: ClaimReply = {
-        id: Date.now().toString(),
-        claimantName: claimName.trim(),
-        matricNo: claimMatric.trim().toUpperCase(),
-        description: claimDesc.trim(),
-        proofImageUrl: proofUrl,
-        createdAt: nowStr,
-        isVerified: true,
-      };
-
-      const updatedClaims = [singleClaim];
-
-      if (supabase && !selectedItem.id.startsWith("demo-")) {
-        const { error } = await supabase
-          .from("lost_items")
-          .update({ status: "Claimed", claims: updatedClaims })
-          .eq("id", selectedItem.id);
-        if (error) throw error;
+      const body = new FormData();
+      body.set("id", String(selectedItem.id));
+      body.set("name", claimName.trim());
+      body.set("number", claimMatric.trim());
+      body.set("description", claimDesc.trim());
+      if (proofFile) body.set("proof", proofFile);
+      const response = await fetch("/api/claim", { method: "POST", body });
+      if (response.status === 409) {
+        setSelectedItem(null);
+        await fetchCloudItems();
+        showToast("Already claimed or expired. Board refreshed.");
+        return;
       }
-
+      if (!response.ok)
+        throw new Error(
+          response.status === 413
+            ? "Proof too large (2 MB max)."
+            : await response.text(),
+        );
       const updatedItem: LostItem = {
         ...selectedItem,
         status: "Claimed",
-        claims: updatedClaims,
       };
       setSelectedItem(updatedItem);
       setItems(items.map((i) => (i.id === updatedItem.id ? updatedItem : i)));
@@ -486,16 +388,6 @@ export default function MobileBack2YouCloud() {
     }
   };
 
-  // 30天自动清理过期记录
-  const handleAutoPurge = async () => {
-    const cutoff = Date.now() - 30 * DAY_MS;
-    if (supabase) {
-      await supabase.from("lost_items").delete().lt("created_at", cutoff);
-      await fetchCloudItems();
-    }
-    showToast("30-Day Lifecycle Purge executed!");
-  };
-
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 4000);
@@ -503,9 +395,7 @@ export default function MobileBack2YouCloud() {
 
   // 判断当前选中的物品是否已被认领
   const isItemAlreadyClaimed =
-    selectedItem !== null &&
-    (selectedItem.status === "Claimed" || selectedItem.claims.length > 0);
-  const activeClaimRecord = selectedItem?.claims?.[0] || null;
+    selectedItem !== null && selectedItem.status === "Claimed";
 
   return (
     <div className="min-h-screen bg-black text-white flex justify-center items-center select-none overflow-hidden">
@@ -562,7 +452,7 @@ export default function MobileBack2YouCloud() {
                 <h1 className="text-lg font-extrabold tracking-tight flex items-center gap-1.5">
                   Back2You
                   <span className="text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full">
-                    {isSupabaseConfigured ? "Cloud Live" : "Local Demo"}
+                    {online ? "Cloud Live" : "Connecting / offline"}
                   </span>
                 </h1>
                 <p className="text-[11px] text-zinc-400">
@@ -571,14 +461,6 @@ export default function MobileBack2YouCloud() {
               </div>
             )}
           </div>
-
-          <button
-            onClick={handleAutoPurge}
-            className="pointer-events-auto p-2 rounded-full bg-zinc-900/90 border border-zinc-700 text-amber-400 hover:bg-zinc-800 transition shrink-0"
-            title="Run 30-Day Auto-Purge"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
         </header>
 
         {/* 半透明搜索结果面板 */}
@@ -602,8 +484,7 @@ export default function MobileBack2YouCloud() {
                     {searchResults.length > 1 ? "s" : ""}
                   </div>
                   {searchResults.map((item) => {
-                    const claimed =
-                      item.status === "Claimed" || item.claims.length > 0;
+                    const claimed = item.status === "Claimed";
                     return (
                       <button
                         key={item.id}
@@ -664,8 +545,7 @@ export default function MobileBack2YouCloud() {
               const dist = Math.sqrt(currentX * currentX + currentY * currentY);
               // Apple Watch 鱼眼缩放比例：中心最大，向屏幕边缘平滑缩小
               const scale = Math.max(0.52, Math.min(1.15, 1.15 - dist / 380));
-              const isClaimed =
-                item.status === "Claimed" || item.claims.length > 0;
+              const isClaimed = item.status === "Claimed";
 
               return (
                 <button
@@ -760,7 +640,7 @@ export default function MobileBack2YouCloud() {
                     {isItemAlreadyClaimed
                       ? "✓ Claimed & Locked"
                       : `Auto-purge in ${getDaysRemaining(
-                          selectedItem.createdAt
+                          selectedItem.createdAt,
                         )}d`}
                   </span>
                   <h2 className="text-lg font-extrabold text-white mt-1">
@@ -768,7 +648,13 @@ export default function MobileBack2YouCloud() {
                   </h2>
                 </div>
                 <button
-                  onClick={() => setSelectedItem(null)}
+                  onClick={() => {
+                    setSelectedItem(null);
+                    setClaimName("");
+                    setClaimMatric("");
+                    setClaimDesc("");
+                    setProofFile(null);
+                  }}
                   className="p-2 rounded-full bg-zinc-800 text-zinc-400"
                 >
                   <X className="w-5 h-5" />
@@ -847,62 +733,11 @@ export default function MobileBack2YouCloud() {
                   Claim Status
                 </h3>
 
-                {isItemAlreadyClaimed && activeClaimRecord ? (
-                  <div className="rounded-2xl bg-emerald-950/25 border border-emerald-500/40 p-4 space-y-3.5">
-                    <div className="flex items-center justify-between border-b border-emerald-500/20 pb-2.5">
-                      <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-bold">
-                        <Lock className="w-4 h-4" />
-                        <span>Item Claimed (Closed to Further Claims)</span>
-                      </div>
-                      <span className="text-[10px] font-bold bg-emerald-500/20 text-emerald-300 px-2.5 py-0.5 rounded-full">
-                        ✓ Verified Owner
-                      </span>
-                    </div>
-
-                    {/* 认领人姓名与 Matric Number 详细资料 */}
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <div className="bg-zinc-950/80 border border-zinc-800 rounded-xl p-2.5">
-                        <div className="text-[10px] text-zinc-400 flex items-center gap-1">
-                          <User className="w-3 h-3 text-indigo-400" /> Claimant
-                          Name
-                        </div>
-                        <div className="text-xs font-bold text-white mt-0.5 break-words">
-                          {activeClaimRecord.claimantName}
-                        </div>
-                      </div>
-
-                      <div className="bg-zinc-950/80 border border-zinc-800 rounded-xl p-2.5">
-                        <div className="text-[10px] text-zinc-400 flex items-center gap-1">
-                          <BadgeCheck className="w-3 h-3 text-cyan-400" />{" "}
-                          Matric Number
-                        </div>
-                        <div className="text-xs font-bold text-cyan-300 mt-0.5 break-words">
-                          {activeClaimRecord.matricNo || "Provided in Name"}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 验证照片与说明详情 */}
-                    <div className="bg-zinc-950/80 border border-zinc-800 rounded-xl p-3 flex gap-3 items-start">
-                      <img
-                        src={activeClaimRecord.proofImageUrl}
-                        alt="Proof"
-                        className="w-16 h-16 rounded-xl object-cover border border-zinc-700 shrink-0"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-[10px] font-semibold text-zinc-400 uppercase">
-                          Ownership Verification Proof
-                        </div>
-                        <p className="text-xs text-zinc-200 mt-0.5 break-words">
-                          {activeClaimRecord.description}
-                        </p>
-                        <div className="text-[10px] text-zinc-500 mt-1.5 flex items-center gap-1">
-                          <Clock className="w-3 h-3" /> Claimed:{" "}
-                          {activeClaimRecord.createdAt}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                {isItemAlreadyClaimed ? (
+                  <p className="flex gap-2 text-emerald-400">
+                    <Lock className="w-4 h-4" /> Claim locked. Details are
+                    private.
+                  </p>
                 ) : (
                   /* 尚未有人认领时，才显示认领表单（仅限第一人认领） */
                   <form
@@ -925,7 +760,7 @@ export default function MobileBack2YouCloud() {
                       />
                       <input
                         type="text"
-                        placeholder="Matric No. (e.g., 24231773)"
+                        placeholder="Matric or staff number"
                         value={claimMatric}
                         onChange={(e) => setClaimMatric(e.target.value)}
                         className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
@@ -947,10 +782,10 @@ export default function MobileBack2YouCloud() {
                         <Upload className="w-3.5 h-3.5" />
                         {proofFile
                           ? "Proof Photo Attached ✓"
-                          : "Attach Proof Photo"}
+                          : "Private proof (JPEG/PNG/WebP, 2 MB)"}
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/jpeg,image/png,image/webp"
                           onChange={(e) =>
                             setProofFile(e.target.files?.[0] || null)
                           }
@@ -981,7 +816,7 @@ export default function MobileBack2YouCloud() {
             >
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-extrabold text-white">
-                  Report Found Item (Cloud Sync)
+                  Report Item · 4 MB total media
                 </h2>
                 <button
                   type="button"
@@ -1003,7 +838,7 @@ export default function MobileBack2YouCloud() {
                   </span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp"
                     capture="environment"
                     onChange={(e) => setPhotoFile(e.target.files?.[0] || null)}
                     className="hidden"
@@ -1020,7 +855,7 @@ export default function MobileBack2YouCloud() {
                   </span>
                   <input
                     type="file"
-                    accept="video/*"
+                    accept="video/mp4,video/webm,video/quicktime"
                     capture="environment"
                     onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
                     className="hidden"
