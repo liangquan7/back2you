@@ -1,0 +1,4 @@
+{
+  "git": { "deploymentEnabled": { "codex/phase-one-retrieval": false } },
+  "crons": [{ "path": "/api/cleanup", "schedule": "0 18 * * *" }]
+}
