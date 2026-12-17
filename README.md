@@ -43,7 +43,7 @@ ADMIN_EMAILS=
 
 4. Set `ADMIN_EMAILS` to a comma-separated list of individual UM addresses authorized to handle evidence. Keep the list on the server. Restart the local server. Verify that the status is Connected, then use synthetic listings and authorized test mailboxes. Browsing and publishing are public. Both retrieval and dispute verify a fresh code server-side for an exact `@siswa.um.edu.my` or `@um.edu.my` address. Admin and inbox sessions use independent HTTP-only cookies, expiring after 30 and 60 minutes respectively. Use HTTPS in production. Check that a student cannot open admin records, including copied proof URLs. Sign out after review.
 5. Test the complete flow on a phone and in separate browsers. Check that only one concurrent retrieval succeeds, a second receives 409 and no private fields appear in `GET /api/items`. Confirm unprivileged clients cannot read the tables or proof bucket. Test real video playback and uploads. Check that the hosting provider allows signed uploads directly to Storage.
-6. Git-triggered deployment for both phase branches is disabled in [vercel.json](vercel.json) while setup is pending. Deploy from the intended release branch only when the new project is ready. Check production cron logs after deployment.
+6. [Vercel](vercel.json) builds a Preview on pushes to `codex/phase-two-moderation`. Keep test credentials scoped to this Preview branch. Automatic builds for `codex/phase-one-retrieval` stay disabled. Deploy to production from the intended release branch only when the new project is ready. Check production cron logs after deployment.
 
 ### Test verification emails in Preview
 
