@@ -673,6 +673,15 @@ fieldset,
   padding-top: 16px;
   gap: 10px;
 }
+.verify .use-code {
+  color: var(--accent);
+  padding-block: 8px;
+  font-weight: 600;
+}
+.verify input[name="code"]:not(:placeholder-shown) {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.18em;
+}
 .receipt {
   padding: 16px;
   border: 1px solid #29524e;

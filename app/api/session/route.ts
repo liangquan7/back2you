@@ -1,4 +1,4 @@
-import { login, logout, requireForm, session } from "../access";
+import { login, logout, session } from "../access";
 import { json, localDemo, Problem, readForm, route, verify } from "../server";
 function scopeOf(request: Request) {
   const scope = new URL(request.url).searchParams.get("scope");
@@ -18,7 +18,6 @@ export const GET = route(async (request) => {
   }
 });
 export const POST = route(async (request) => {
-  requireForm(request);
   const scope = scopeOf(request);
   const form = await readForm(request);
   if (form.get("action") === "logout") {

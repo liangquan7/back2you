@@ -1,4 +1,4 @@
-import { actor, requireForm } from "../access";
+import { actor } from "../access";
 import { client, field, json, Problem, readForm, route, uuid } from "../server";
 
 export const GET = route(async (request) => {
@@ -58,7 +58,6 @@ export const GET = route(async (request) => {
 });
 
 export const POST = route(async (request) => {
-  requireForm(request);
   const reviewer = await actor("admin");
   const form = await readForm(request);
   const id = uuid(field(form, "id", 36));

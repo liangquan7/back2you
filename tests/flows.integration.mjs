@@ -39,11 +39,39 @@ test(
           : null;
       calls.push({ path, method, params: url.searchParams, body });
       function reply(value, code = 200) {
-        res.writeHead(code, { "Content-Type": "application/json" });
+        res.writeHead(code, {
+          "Content-Type": "application/json",
+          "X-Supabase-Api-Version": "2024-01-01",
+        });
         res.end(JSON.stringify(value));
       }
-      if (path === "/auth/v1/otp") return reply({});
+      if (path === "/auth/v1/otp") {
+        if (body.email === "disabled@um.edu.my")
+          return reply(
+            {
+              code: "email_address_not_authorized",
+              message: "private provider detail",
+            },
+            400,
+          );
+        if (body.email === "limited@um.edu.my")
+          return reply(
+            {
+              code: "over_email_send_rate_limit",
+              message: "private provider detail",
+            },
+            429,
+          );
+        return reply({});
+      }
       if (path === "/auth/v1/verify") {
+        if (body.token === "999999")
+          return reply(
+            { code: "otp_expired", message: "private provider detail" },
+            403,
+          );
+        if (body.token === "888888")
+          return reply({ message: "private provider detail" }, 500);
         if (body.token !== valid || body.type !== "email")
           return reply({ message: "invalid" }, 403);
         return reply({
@@ -202,7 +230,19 @@ test(
       (await post("otp", { email: "test@um.edu.my.example.org" })).status,
       400,
     );
+    for (const path of ["otp", "claim", "items", "dispute", "video"]) {
+      assert.equal((await fetch(base + path, { method: "POST" })).status, 403);
+    }
     assert.equal(calls.length, 0);
+    const disabled = await post("otp", { email: "disabled@um.edu.my" });
+    assert.equal(disabled.status, 503);
+    const unavailable = await disabled.text();
+    assert.match(unavailable, /campus accounts/);
+    assert.doesNotMatch(unavailable, /private provider/);
+    const limited = await post("otp", { email: "limited@um.edu.my" });
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get("retry-after"), "60");
+    assert.match((await limited.json()).error, /sending limit/);
     assert.equal((await post("otp", { email })).status, 200);
     assert.equal(calls.at(-1).body.email, email);
     const ticket = await (await post("video", {})).json();
@@ -233,6 +273,12 @@ test(
       confirmed: "yes",
       description: "private note",
     };
+    const expired = await post("claim", { ...fields, code: "999999" });
+    assert.equal(expired.status, 401);
+    assert.match((await expired.json()).error, /invalid or expired/);
+    const outage = await post("claim", { ...fields, code: "888888" });
+    assert.equal(outage.status, 503);
+    assert.match((await outage.json()).error, /temporarily unavailable/);
     assert.equal(
       (await post("claim", { ...fields, confirmed: "no" })).status,
       400,

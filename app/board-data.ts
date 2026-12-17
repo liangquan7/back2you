@@ -52,6 +52,7 @@ export class RequestError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly retryAfter = 0,
   ) {
     super(message);
   }
@@ -72,6 +73,7 @@ export async function request<T>(path: string, body?: FormData): Promise<T> {
           ? "File too large."
           : "Could not reach the board. Try again."),
       response.status,
+      Number(response.headers.get("Retry-After")) || 0,
     );
   return result;
 }

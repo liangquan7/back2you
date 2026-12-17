@@ -22,7 +22,10 @@ export function route(handler: (request: Request) => Promise<Response>) {
   return async (request: Request) => {
     try {
       if (request.method === "POST") {
-        if (request.headers.get("sec-fetch-site") === "cross-site")
+        if (
+          request.headers.get("x-back2you") !== "1" ||
+          !["same-origin", null].includes(request.headers.get("sec-fetch-site"))
+        )
           throw new Problem("Use the Back2You board to submit this form.", 403);
         if (Number(request.headers.get("content-length")) > 4_300_000)
           throw new Problem("Choose an image under 4 MB.", 413);
@@ -107,6 +110,16 @@ export async function verify(form: FormData) {
   });
   if (error?.status === 429)
     throw new Problem("Too many attempts. Please wait and retry.", 429);
+  if (error && (!error.status || error.status >= 500))
+    throw new Problem(
+      "Verification is temporarily unavailable. Try again later.",
+      503,
+    );
+  if (error?.code === "otp_expired")
+    throw new Problem(
+      "This code is invalid or expired. Use the newest email or request a fresh code.",
+      401,
+    );
   if (
     error ||
     !data.session ||

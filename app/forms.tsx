@@ -136,22 +136,32 @@ export function Verification({
 }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
+  const [code, setCode] = useState("");
+  const [hasCode, setHasCode] = useState(false);
+  const codeField = useRef<HTMLInputElement>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [cooldown, setCooldown] = useState(0);
   const [sample, setSample] = useState("");
+  const showCode = sent || hasCode;
+  const validEmail = umEmail(email.trim());
+  useEffect(() => {
+    if (showCode && !sending) codeField.current?.focus();
+  }, [showCode, sending]);
+  useEffect(() => {
+    onReady(showCode && !sending && validEmail && /^\d{6,10}$/.test(code));
+  }, [code, validEmail, showCode, sending, onReady]);
   useEffect(() => {
     if (!cooldown) return;
     const timer = setTimeout(() => setCooldown(cooldown - 1), 1000);
     return () => clearTimeout(timer);
   }, [cooldown]);
   async function send() {
+    if (sending || cooldown > 0) return;
     setError("");
-    if (!umEmail(email.trim()))
+    if (!validEmail)
       return setError("Use your @siswa.um.edu.my or @um.edu.my address.");
     setSending(true);
-    setSent(false);
-    onReady(false);
     try {
       if (demo)
         setSample(
@@ -165,9 +175,13 @@ export function Verification({
         await request("otp", data);
       }
       setCooldown(demo ? 5 : 60);
+      setCode("");
       setSent(true);
-      onReady(true);
     } catch (e) {
+      if (e instanceof RequestError && e.status === 429) {
+        setCooldown(e.retryAfter || 60);
+        setHasCode(true);
+      }
       setError(e instanceof Error ? e.message : "Could not send a code.");
     } finally {
       setSending(false);
@@ -189,7 +203,8 @@ export function Verification({
           onChange={(e) => {
             setEmail(e.target.value);
             setSent(false);
-            onReady(false);
+            setCode("");
+            setHasCode(false);
             setError("");
           }}
         />
@@ -204,35 +219,60 @@ export function Verification({
         {sending
           ? "Sending…"
           : cooldown
-            ? "Resend in " + cooldown + "s"
+            ? "Request again in " + cooldown + "s"
             : sent
               ? "Resend code"
               : demo
                 ? "Get demo code"
                 : "Send verification code"}
       </button>
+      {!demo && !showCode && !sending && validEmail && (
+        <button
+          type="button"
+          className="use-code"
+          onClick={() => {
+            setHasCode(true);
+            setError("");
+          }}
+        >
+          I already have a code
+        </button>
+      )}
       {error && <p role="alert">{error}</p>}
-      {sent && (
+      {sent && !error && (
         <p role="status">
           {demo
             ? "Demo code " + sample + " · no email sent"
-            : "Check your UM inbox for a one-time code."}
+            : "Check your UM inbox and spam folder. Use the newest code and keep it private."}
         </p>
       )}
-      <label>
-        Verification code
-        <input
-          key={sample || String(sent)}
-          name="code"
-          required
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={10}
-          pattern="[0-9]{6,10}"
-          placeholder="Enter code"
-          disabled={!sent}
-        />
-      </label>
+      {showCode && (
+        <label>
+          Verification code
+          <input
+            ref={codeField}
+            name="code"
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/[\s-]/g, ""))}
+            readOnly={sending}
+            onPaste={(e) => {
+              const digits = e.clipboardData
+                .getData("text")
+                .replace(/[\s-]/g, "");
+              if (!sending && /^\d{6,10}$/.test(digits)) {
+                e.preventDefault();
+                setCode(digits);
+              }
+            }}
+            required
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={10}
+            pattern="[0-9]{6,10}"
+            placeholder="Enter code"
+          />
+        </label>
+      )}
       {demo && (
         <input type="hidden" name="demoCode" value={sent ? sample : ""} />
       )}
@@ -474,7 +514,7 @@ export function Sheet({
   const [action, setAction] = useState<Action | null>(item ? null : "publish");
   const [busy, setBusy] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const [codeSent, setCodeSent] = useState(false);
+  const [canVerify, setCanVerify] = useState(false);
   const [error, setError] = useState("");
   const claim = action === "claim",
     posting = action === "publish";
@@ -487,7 +527,7 @@ export function Sheet({
         : item?.title;
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!action || busy || (!posting && !codeSent)) return;
+    if (!action || busy || (!posting && !canVerify)) return;
     const data = new FormData(e.currentTarget);
     setError("");
     setBusy(true);
@@ -577,14 +617,14 @@ export function Sheet({
               ) : (
                 <>
                   <PrivateFields claim={claim} />
-                  <Verification demo={demo} onReady={setCodeSent} />
+                  <Verification demo={demo} onReady={setCanVerify} />
                 </>
               )}
               {error && <p role="alert">{error}</p>}
               <button
                 type="submit"
                 className="primary"
-                disabled={!posting && !codeSent}
+                disabled={!posting && !canVerify}
               >
                 {busy && <LoaderCircle size={17} className="animate-spin" />}
                 {busy

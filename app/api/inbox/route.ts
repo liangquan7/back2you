@@ -1,4 +1,4 @@
-import { actor, requireForm } from "../access";
+import { actor } from "../access";
 import { client, field, json, Problem, readForm, route, uuid } from "../server";
 export const GET = route(async (request) => {
   const email = await actor("inbox");
@@ -25,7 +25,6 @@ export const GET = route(async (request) => {
   return json(data);
 });
 export const POST = route(async (request) => {
-  requireForm(request);
   const email = await actor("inbox");
   const form = await readForm(request);
   const thread = field(form, "thread", 36, false);

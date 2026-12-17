@@ -45,6 +45,13 @@ ADMIN_EMAILS=
 5. Test the complete flow on a phone and in separate browsers. Check that only one concurrent retrieval succeeds, a second receives 409 and no private fields appear in `GET /api/items`. Confirm unprivileged clients cannot read the tables or proof bucket. Test real video playback and uploads. Check that the hosting provider allows signed uploads directly to Storage.
 6. Git-triggered deployment for both phase branches is disabled in [vercel.json](vercel.json) while setup is pending. Deploy from the intended release branch only when the new project is ready. Check production cron logs after deployment.
 
+### Test verification emails in Preview
+
+1. In the test Supabase project, configure [custom SMTP for Google](https://supabase.com/kb/troubleshooting/using-google-smtp-with-supabase-custom-smtp-ZZzU4Y). Set the sender name to **Back2You**, the host to `smtp.gmail.com` and the port to `587`. Use the same full Google mailbox for sender address and username. Recipients will see this address. Prefer a dedicated project mailbox.
+2. Enable two-step verification on the sending account and enter a [Google app password](https://support.google.com/accounts/answer/185833) directly in the Supabase SMTP password field. School accounts may restrict this option. Keep the password out of chat, screenshots, Git and Vercel. Revoke it when retiring the sender.
+3. Set both **Confirm signup** and **Magic Link** to the subject **Your Back2You verification code** and paste the source of [verification.html](supabase/templates/verification.html) into both bodies. The template uses `{{ .Token }}`. Editing this file alone does not update Supabase.
+4. In Preview, request a code for an authorized test mailbox and complete sign-in. Check the inbox and spam folder. After signing out, test a returning sign-in. After a reload, re-enter the email and select **I already have a code** to use an unexpired code. A successful API request alone does not confirm delivery.
+
 ## Privacy and retention
 
 The public board shows name initials, a partial ID and the retrieval time. Only authorized project operators should access the private columns in `b2y_items` and files in `b2y-proof`. Administrators review disputes inside Back2You without a Supabase console account. The proof endpoint checks the active report and the admin session and streams the attachment with private, no-store headers.

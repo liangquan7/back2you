@@ -4,13 +4,6 @@ import { cookies } from "next/headers";
 import { client, Problem } from "./server";
 
 export type Scope = "admin" | "inbox";
-export function requireForm(request: Request) {
-  if (
-    request.headers.get("x-back2you") !== "1" ||
-    !["same-origin", null].includes(request.headers.get("sec-fetch-site"))
-  )
-    throw new Problem("Open Back2You to continue.", 403);
-}
 const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 const key = (scope: Scope) =>
