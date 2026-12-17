@@ -22,6 +22,7 @@ test(
     const email = "test@siswa.um.edu.my";
     const secret = crypto.randomUUID();
     const calls = [];
+    const sessions = new Map();
     let item;
     let failStorage = true;
     let job;
@@ -57,6 +58,31 @@ test(
           },
         });
       }
+      if (path === "/rest/v1/b2y_sessions") {
+        if (method === "POST") {
+          sessions.set("eq." + body.digest, body);
+          return reply({}, 201);
+        }
+        const digest = url.searchParams.get("digest");
+        const session = sessions.get(digest);
+        if (!session || "eq." + session.scope !== url.searchParams.get("scope"))
+          return reply([]);
+        if (method === "DELETE") {
+          sessions.delete(digest);
+          return reply({});
+        }
+        if (!url.searchParams.get("expires_at")?.startsWith("gt."))
+          return reply([]);
+        return reply([session]);
+      }
+      if (
+        path === "/rest/v1/b2y_reviews" ||
+        path === "/rest/v1/b2y_restrictions" ||
+        path === "/rest/v1/rpc/b2y_inbox"
+      )
+        return reply([]);
+      if (path === "/rest/v1/rpc/b2y_send") return reply(id);
+      if (path === "/rest/v1/rpc/b2y_resolve") return reply(true);
       if (path === "/rest/v1/b2y_items") {
         if (method === "GET") return reply(item ? [item] : []);
         if (method === "POST") {
@@ -72,6 +98,9 @@ test(
           if (
             url.searchParams.get("id") !== "eq." + id ||
             url.searchParams.get("status") !== "eq." + item.status ||
+            (body.status === "Disputed" &&
+              url.searchParams.get("retrieved_at") !==
+                "eq." + item.retrieved_at) ||
             !url.searchParams.get("expires_at")?.startsWith("gt.")
           )
             return reply([]);
@@ -94,6 +123,10 @@ test(
           job = null;
           return reply({});
         }
+      }
+      if (path.endsWith("/b2y-proof/" + job?.path) && method === "GET") {
+        res.writeHead(200, { "Content-Type": "image/png" });
+        return res.end(Buffer.from("89504e470d0a1a0a", "hex"));
       }
       if (path.startsWith("/storage/v1/object/b2y-proof/"))
         return reply({ Key: path });
@@ -145,6 +178,7 @@ test(
           SUPABASE_SECRET_KEY: "local-test",
           SUPABASE_PUBLISHABLE_KEY: "local-test-public",
           CRON_SECRET: secret,
+          ADMIN_EMAILS: " reviewer@um.edu.my ",
         },
       },
     );
@@ -154,10 +188,14 @@ test(
       if (await fetch(base + "cleanup").catch(() => null)) break;
       await delay(100);
     }
-    async function post(path, fields) {
+    async function post(path, fields, cookie = "") {
       const form = new FormData();
       for (const [key, v] of Object.entries(fields)) form.set(key, v);
-      return fetch(base + path, { method: "POST", body: form });
+      return fetch(base + path, {
+        method: "POST",
+        body: form,
+        headers: { cookie, "X-Back2You": "1" },
+      });
     }
     assert.equal((await fetch(base + "cleanup")).status, 401);
     assert.equal(
@@ -228,6 +266,7 @@ test(
     assert.equal((await post("claim", fields)).status, 409);
     const report = {
       id,
+      retrieved: item.retrieved_at,
       reason: "private reason",
       email: "staff@um.edu.my",
       code: valid,
@@ -235,6 +274,10 @@ test(
     assert.equal(
       (await post("dispute", { ...report, code: "000000" })).status,
       401,
+    );
+    assert.equal(
+      (await post("dispute", { ...report, retrieved: "2020-01-01" })).status,
+      409,
     );
     assert.equal((await post("dispute", report)).status, 200);
     assert.equal((await post("dispute", report)).status, 409);
@@ -257,6 +300,76 @@ test(
       report.reason,
     ])
       assert.equal(JSON.stringify(board).includes(value), false);
+    const get = (path, cookie = "") =>
+      fetch(base + path, { headers: { cookie } });
+    const login = "session?scope=admin";
+    const admin = { email: "reviewer@um.edu.my", code: valid };
+    assert.equal((await get("admin")).status, 401);
+    assert.equal((await get("admin/proof")).status, 401);
+    assert.equal((await post("admin", {})).status, 401);
+    assert.equal((await get("inbox")).status, 401);
+    assert.equal((await post(login, { email, code: valid })).status, 403);
+    assert.equal((await post(login, { ...admin, code: "000000" })).status, 401);
+    assert.equal((await fetch(base + login, { method: "POST" })).status, 403);
+    const student = (
+      await post("session?scope=inbox", { email, code: valid })
+    ).headers
+      .get("set-cookie")
+      .split(";")[0];
+    const contact = await (await get("inbox?item=" + id, student)).json();
+    assert.deepEqual(contact, {
+      own: true,
+      title: item.title,
+      retrieved_at: item.retrieved_at,
+    });
+    assert.equal(
+      (await get("admin", student.replace("inbox", "admin"))).status,
+      401,
+    );
+    assert.equal(
+      (
+        await post(
+          "inbox",
+          { body: "hello", thread: id, email: admin.email },
+          student,
+        )
+      ).status,
+      200,
+    );
+    assert.equal(calls.at(-1).body.p_actor, email);
+    const signed = await post(login, admin);
+    assert.equal(signed.status, 200);
+    const header = signed.headers.get("set-cookie");
+    for (const flag of ["HttpOnly", "Secure", "SameSite=Strict"])
+      assert.ok(header.toLowerCase().includes(flag.toLowerCase()));
+    const cookie = header.split(";")[0];
+    assert.ok(!cookie.includes(calls.at(-1).body.digest));
+    assert.equal((await get("admin", cookie)).status, 200);
+    const evidence = await (await get("admin?id=" + id, cookie)).json();
+    assert.equal(evidence.proof_description, fields.description);
+    assert.equal(evidence.dispute_reason, report.reason);
+    assert.ok(!evidence.proof.includes(job.path));
+    const proof = evidence.proof.slice("/api/".length);
+    assert.equal((await get(proof, student)).status, 401);
+    const photo = await get(proof, cookie);
+    assert.equal(photo.status, 200);
+    assert.equal(photo.headers.get("cache-control"), "private, no-store");
+    const decision = {
+      id,
+      report: evidence.disputed_at,
+      action: "uphold",
+      note: "Checked",
+      days: "0",
+      reviewer: email,
+    };
+    assert.equal(
+      (await post("admin", { ...decision, days: "7" }, cookie)).status,
+      400,
+    );
+    assert.equal((await post("admin", decision, cookie)).status, 200);
+    assert.equal(calls.at(-1).body.p_reviewer, admin.email);
+    assert.equal((await post(login, { action: "logout" }, cookie)).status, 200);
+    assert.equal((await get(proof, cookie)).status, 401);
     const clean = () =>
       fetch(base + "cleanup", {
         headers: { Authorization: "Bearer " + secret },

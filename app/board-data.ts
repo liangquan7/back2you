@@ -60,6 +60,7 @@ export class RequestError extends Error {
 export async function request<T>(path: string, body?: FormData): Promise<T> {
   const response = await fetch("/api/" + path, {
     method: body ? "POST" : "GET",
+    headers: body ? { "X-Back2You": "1" } : undefined,
     body,
     cache: "no-store",
   });

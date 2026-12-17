@@ -88,6 +88,30 @@ footer {
 .brand {
   gap: 11px;
 }
+.board-links {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.board-links .round {
+  width: 37px;
+  height: 37px;
+  border-radius: 13px;
+  color: #c6dcff;
+}
+@media (max-width: 420px) {
+  .board-links .mode {
+    position: absolute;
+    right: 21px;
+    top: 65px;
+    padding: 0;
+    background: transparent;
+    font-size: 10px;
+  }
+  header .search-row {
+    margin-top: 26px;
+  }
+}
 .logo {
   display: grid;
   place-items: center;

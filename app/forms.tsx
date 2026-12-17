@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { sandbox } from "./demo";
 import {
   Camera,
   Check,
@@ -21,13 +23,7 @@ import {
   umEmail,
   videos,
 } from "./model";
-import {
-  type Action,
-  demoChange,
-  publish,
-  request,
-  RequestError,
-} from "./board-data";
+import { type Action, publish, request, RequestError } from "./board-data";
 import { Artwork } from "./artwork";
 
 export type Result = { message: string; change?: Listing; conflict?: boolean };
@@ -131,7 +127,7 @@ function Attachment({
   );
 }
 
-function Verification({
+export function Verification({
   demo,
   onReady,
 }: {
@@ -339,8 +335,8 @@ function PrivateFields({ claim }: { claim: boolean }) {
       ) : (
         <>
           <p>
-            The item will stay visible with a Disputed label. The project team
-            can review both records privately.
+            The item will stay visible with a Disputed label. Authorized
+            administrators can review both records privately.
           </p>
           <label>
             Why is this claim incorrect?
@@ -355,8 +351,8 @@ function PrivateFields({ claim }: { claim: boolean }) {
       )}
       <Attachment name="proof" label="Private proof (optional)" />
       <p>
-        Your email and supporting evidence stay private. Disputed records are
-        retained for review.
+        Only authorized administrators can review your email and evidence if a
+        claim is disputed. Disputed records are retained for review.
       </p>
       {claim && (
         <label className="confirm">
@@ -372,10 +368,12 @@ function Details({
   item,
   demo,
   start,
+  close,
 }: {
   item: Listing;
   demo: boolean;
   start: (a: Action) => void;
+  close: () => void;
 }) {
   const [video, setVideo] = useState(!item.photo && !!item.video);
   const date = (s: string) =>
@@ -435,6 +433,16 @@ function Details({
             </span>
             <p>Ownership is self-reported.</p>
           </section>
+          <Link
+            className="secondary"
+            onNavigate={close}
+            href={{
+              pathname: "/inbox",
+              query: { item: item.id, retrieved: item.retrieved_at },
+            }}
+          >
+            <Mail size={17} /> Contact Retriever
+          </Link>
           {item.status === "Retrieved" ? (
             <button className="secondary warn" onClick={() => start("dispute")}>
               <Flag size={16} />
@@ -501,10 +509,12 @@ export function Sheet({
       } else if (posting) await publish(data);
       else if (item) {
         data.set("id", item.id);
+        if (action === "dispute" && item.retrieved_at)
+          data.set("retrieved", item.retrieved_at);
         await request(action, data);
       }
       finish({
-        change: demo ? demoChange(data, action, item) : undefined,
+        change: demo ? sandbox().change(data, action, item) : undefined,
         message: posting
           ? "Item added to the board."
           : claim
@@ -558,7 +568,7 @@ export function Sheet({
           </p>
         )}
         {!action && item ? (
-          <Details item={item} demo={demo} start={setAction} />
+          <Details item={item} demo={demo} start={setAction} close={close} />
         ) : (
           <form onSubmit={submit}>
             <fieldset disabled={busy}>

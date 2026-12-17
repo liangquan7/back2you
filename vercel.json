@@ -1,4 +1,9 @@
 {
-  "git": { "deploymentEnabled": { "codex/phase-one-retrieval": false } },
+  "git": {
+    "deploymentEnabled": {
+      "codex/phase-one-retrieval": false,
+      "codex/phase-two-moderation": false
+    }
+  },
   "crons": [{ "path": "/api/cleanup", "schedule": "0 18 * * *" }]
 }

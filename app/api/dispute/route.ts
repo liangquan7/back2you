@@ -15,6 +15,9 @@ export const POST = route(async (request) => {
   const form = await readForm(request);
   const id = uuid(field(form, "id", 36));
   const reason = field(form, "reason", 1000);
+  const retrieved = field(form, "retrieved", 48);
+  if (!Number.isFinite(Date.parse(retrieved)))
+    throw new Problem("Invalid retrieval.");
   const proof = await photo(form, "proof");
   const email = await verify(form);
   const dispute_path = await upload(proof, "b2y-proof");
@@ -29,6 +32,7 @@ export const POST = route(async (request) => {
     })
     .eq("id", id)
     .eq("status", "Retrieved")
+    .eq("retrieved_at", retrieved)
     .gt("expires_at", new Date().toISOString())
     .select("id")
     .maybeSingle();

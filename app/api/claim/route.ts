@@ -46,6 +46,11 @@ export const POST = route(async (request) => {
     .gt("expires_at", new Date().toISOString())
     .select("id")
     .maybeSingle();
+  if (error?.code === "B2001")
+    throw new Problem(
+      "Retrieval is temporarily restricted for your account.",
+      403,
+    );
   if (error) throw error;
   if (!data)
     throw new Problem(

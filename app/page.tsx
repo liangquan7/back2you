@@ -1,8 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Check,
+  Mail,
+  ShieldCheck,
   Compass,
   Flag,
   MapPin,
@@ -13,7 +16,8 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { categories, type Listing } from "./model";
-import { demoItems, request } from "./board-data";
+import { request } from "./board-data";
+import { sandbox } from "./demo";
 import { Sheet, type Result } from "./forms";
 import { Artwork } from "./artwork";
 
@@ -79,7 +83,7 @@ export default function Board() {
       const board = await request<{ demo: boolean; items: Listing[] }>("items");
       if (version !== latest.current) return;
       setMode(board.demo ? "Local demo" : "Connected");
-      setItems(board.demo ? demoItems() : board.items);
+      setItems(board.demo ? sandbox().items : board.items);
     } catch {
       if (version === latest.current) {
         setItems([]);
@@ -292,9 +296,27 @@ export default function Board() {
               <small>FCSIT · Lost &amp; Found</small>
             </div>
           </div>
-          <div className={"mode " + (demo ? "demo" : mode)}>
-            <i />
-            {mode}
+          <div className="board-links">
+            <div className={"mode " + (demo ? "demo" : mode)}>
+              <i />
+              {mode}
+            </div>
+            <Link
+              href="/inbox"
+              className="round"
+              title="Inbox"
+              aria-label="Inbox"
+            >
+              <Mail size={18} />
+            </Link>
+            <Link
+              href="/admin"
+              className="round"
+              title="Admin dashboard"
+              aria-label="Admin dashboard"
+            >
+              <ShieldCheck size={18} />
+            </Link>
           </div>
         </div>
         <div className="search-row">
