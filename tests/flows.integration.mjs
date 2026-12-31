@@ -259,6 +259,15 @@ test(
       ).status,
       201,
     );
+    for (const note of ["01123456789", "+60 12-345 6789", "012-3456789"]) {
+      item.note = note;
+      const listing = (await (await fetch(base + "items")).json()).items[0];
+      assert.equal(listing.note, "");
+      assert.equal(item.note, note);
+    }
+    item.note = "Collect at Lab 12, desk 3.";
+    const listing = (await (await fetch(base + "items")).json()).items[0];
+    assert.equal(listing.note, item.note);
     const video = await fetch(base + "video?id=" + id, { redirect: "manual" });
     assert.equal(video.status, 307);
     assert.ok(

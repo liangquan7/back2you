@@ -13,6 +13,12 @@ import {
   uuid,
 } from "../server";
 
+// A phone number entered in place of collection instructions stays off the public board.
+function publicNote(note: string) {
+  const compact = note.replace(/[\s().-]/g, "");
+  return /^(?:0|\+?60)1\d{8,9}$/.test(compact) ? "" : note;
+}
+
 export const GET = route(async () => {
   if (localDemo()) return json({ demo: true, items: [] });
   const db = client();
@@ -29,7 +35,7 @@ export const GET = route(async () => {
     id: row.id,
     title: row.title,
     location: row.location,
-    note: row.note,
+    note: publicNote(row.note),
     category: row.category,
     created_at: row.created_at,
     status: row.status,
